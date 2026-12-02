@@ -1,7 +1,8 @@
 # Glass v4.2.8
 
-Linux support with document sharing between Linux and Windows.
+Linux support with document sharing between Linux and Windows, plus an expanded math symbol library.
 
+- Math Symbols now includes 269 searchable symbols and editable templates, organized from Algebra 1 through multivariable/vector calculus, differential equations and linear algebra. Greek letters and variants remain available from the Greek-letter picker.
 - Native Linux x86-64 `.deb` installer for Ubuntu 22.04+, Linux Mint 21+, and Debian 12+, plus a portable Linux archive. See [Linux setup](LINUX.md).
 - Linux uses Python 3, GNU Octave, gnuplot and Ghostscript installed by the package manager; Windows retains its verified bundled runtimes. Notes, graphs, JavaScript coding, Python/MATLAB-compatible notes and PDF export use the same application source.
 - Linux and Windows share the same encrypted collaboration protocol, accounts, invitation format, permissions and CRDT document model. The protocol remains compatible with existing Windows v4.2.7 invitations. Concurrent and offline edits merge without converting the document format.
