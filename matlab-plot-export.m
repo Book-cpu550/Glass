@@ -33,13 +33,59 @@ function glass_capture_plot(fig, destination)
   endfor
   if (isempty(traces)), return; endif
   scene = struct('version',1,'traces',{traces},'title',glass_plot_label(get(ax,'title')),'xlabel',glass_plot_label(get(ax,'xlabel')),'ylabel',glass_plot_label(get(ax,'ylabel')),'zlabel',glass_plot_label(get(ax,'zlabel')),'view',get(ax,'view'),'colormap',get(fig,'colormap'),'grid',{{strcmp(get(ax,'xgrid'),'on'),strcmp(get(ax,'ygrid'),'on'),strcmp(get(ax,'zgrid'),'on')}});
-  encoded = jsonencode(scene); if (numel(encoded) > 2000000), return; endif
+  encoded = glass_plot_json(scene); if (numel(encoded) > 2000000), return; endif
   file = fopen(destination,'w'); if (file < 0), return; endif
   unwind_protect
     fputs(file,encoded);
   unwind_protect_cleanup
     fclose(file);
   end_unwind_protect
+endfunction
+function text = glass_plot_json(value)
+  % Keep scene export compatible with Octave 6 (Ubuntu 22.04).
+  if (isstruct(value))
+    names = fieldnames(value); entries = {};
+    for index = 1:numel(names)
+      entries{end+1} = [glass_plot_json(names{index}), ':', glass_plot_json(value.(names{index}))];
+    endfor
+    text = ['{', strjoin(entries, ','), '}'];
+  elseif (iscell(value))
+    entries = cellfun(@glass_plot_json, value, 'UniformOutput', false);
+    text = ['[', strjoin(entries(:)', ','), ']'];
+  elseif (ischar(value))
+    text = '"';
+    for character = value(:)'
+      number = double(character);
+      if (number == 34 || number == 92)
+        text = [text, char(92), character];
+      elseif (number < 32)
+        text = [text, char(92), sprintf('u%04x', number)];
+      else
+        text = [text, character];
+      endif
+    endfor
+    text = [text, '"'];
+  elseif (isnumeric(value) || islogical(value))
+    if (isempty(value))
+      text = '[]';
+    elseif (!isscalar(value))
+      entries = {};
+      if (isvector(value))
+        for index = 1:numel(value), entries{end+1} = glass_plot_json(value(index)); endfor
+      else
+        for index = 1:rows(value), entries{end+1} = glass_plot_json(value(index,:)); endfor
+      endif
+      text = ['[', strjoin(entries, ','), ']'];
+    elseif (islogical(value))
+      if (value), text = 'true'; else text = 'false'; endif
+    elseif (!isfinite(value))
+      text = 'null';
+    else
+      text = sprintf('%.17g', value);
+    endif
+  else
+    error('Unsupported plot metadata');
+  endif
 endfunction
 function text = glass_plot_label(handle)
   text = get(handle,'string'); if (iscell(text)), text = strjoin(text,' '); endif
