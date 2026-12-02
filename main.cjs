@@ -20,10 +20,10 @@ function backupDirectory(){return config().backupDirectory||dataPath('backups');
 function scheduleBackup(){if(testMode)return;clearTimeout(autoBackupTimer);autoBackupTimer=setTimeout(()=>{try{const settings=config(),now=Date.now();if(settings.autoBackup!==false&&now-(settings.lastBackup||0)>30*60*1000){backups().create(backupDirectory(),{reason:'automatic'});setConfig({...settings,lastBackup:now});const automatic=backups().list(backupDirectory()).filter(item=>item.name.startsWith('Glass-automatic-')).slice(14);for(const item of automatic)fs.unlinkSync(path.join(backupDirectory(),item.name));}}catch(error){if(win&&!win.isDestroyed())win.webContents.send('backup-error',error.message);}},15000);autoBackupTimer.unref();}
 
 let sharingService;
-function sharing(){return sharingService||=new (require('./collaboration.cjs').Sharing)(app.getPath('userData'),{emit:message=>{if(win&&!win.isDestroyed())win.webContents.send('sharing-event',message);},protect:value=>{const {safeStorage}=require('electron');if(!safeStorage.isEncryptionAvailable())throw Error('Secure local credential storage is unavailable');return safeStorage.encryptString(value).toString('base64');},unprotect:value=>require('electron').safeStorage.decryptString(Buffer.from(value,'base64'))});}
-function sharingSettings(){const {safeStorage}=require('electron');return new (require('./sharing-settings.cjs').SharingSettings)(app.getPath('userData'),{protect:value=>{if(!safeStorage.isEncryptionAvailable())throw Error('Secure credential storage is unavailable.');return safeStorage.encryptString(value).toString('base64');},unprotect:value=>safeStorage.decryptString(Buffer.from(value,'base64'))});}
+function sharing(){return sharingService||=new (require('./collaboration.cjs').Sharing)(app.getPath('userData'),{emit:message=>{if(win&&!win.isDestroyed())win.webContents.send('sharing-event',message);},...require('./platform-storage.cjs').secureStore(require('electron').safeStorage)});}
+function sharingSettings(){return new (require('./sharing-settings.cjs').SharingSettings)(app.getPath('userData'),require('./platform-storage.cjs').secureStore(require('electron').safeStorage));}
 let accountService;function accountServer(){try{return sharingSettings().status().server||readJson(path.join(__dirname,'sharing-defaults.json'),{}).server||'';}catch{return '';}}
-function accounts(){return accountService||=new (require('./accounts.cjs').Accounts)(app.getPath('userData'),{server:accountServer,fetcher:(...args)=>net.fetch(...args),protect:value=>{const {safeStorage}=require('electron');if(!safeStorage.isEncryptionAvailable())throw Error('Secure session storage is unavailable');return safeStorage.encryptString(value).toString('base64');},unprotect:value=>require('electron').safeStorage.decryptString(Buffer.from(value,'base64'))});}
+function accounts(){return accountService||=new (require('./accounts.cjs').Accounts)(app.getPath('userData'),{server:accountServer,fetcher:(...args)=>net.fetch(...args),...require('./platform-storage.cjs').secureStore(require('electron').safeStorage)});}
 handle('accountStatus',()=>accounts().status());
 handle('accountLogin',input=>accounts().login(input));
 handle('accountLogout',all=>accounts().logout(!!all));
@@ -49,7 +49,7 @@ app.setName('Glass');
 if(!testMode){
  const local=path.join(app.getPath('appData'),'Glass'),legacy=path.join(app.getPath('appData'),'Mathdesk');
  require('./migrate.cjs').migrate(local,legacy);
- app.setPath('userData',local);app.setAppUserModelId('com.glass.notebook');
+ app.setPath('userData',local);if(process.platform==='win32')app.setAppUserModelId('com.glass.notebook');
 }
 if (testMode) app.setPath('userData', process.env.MATHDESK_TEST_DATA || path.join(app.getPath('temp'),'mathdesk-smoke'));
 if (!testMode && !app.requestSingleInstanceLock()) app.quit();
@@ -85,7 +85,7 @@ handle('restoreBackup',async name=>{let file;if(name){if(typeof name!=='string'|
 handle('openBackupFolder',()=>shell.openPath(backupDirectory()));
 handle('checkUpdates',async()=>require('./updates.cjs').check(app.getVersion(),(...args)=>net.fetch(...args)));
 handle('downloadUpdate',async()=>require('./updates.cjs').download(app.getVersion(),dataPath('updates'),(...args)=>net.fetch(...args)));
-handle('runUpdate',async()=>{const file=require('./updates.cjs').ready();if(!file)throw Error('Download and verify an update first.');backups().create(backupDirectory(),{reason:'before-update'});const result=await dialog.showMessageBox(win,{type:'question',title:'Install Glass update?',message:'Close Glass and launch the verified installer?',detail:'A local backup has been created. Your notebooks are kept separately from the application.',buttons:['Cancel','Install update'],defaultId:0,cancelId:0});if(result.response!==1)return false;await shell.openPath(file);return true;});
+handle('runUpdate',async()=>{const file=require('./updates.cjs').ready();if(!file)throw Error('Download and verify an update first.');backups().create(backupDirectory(),{reason:'before-update'});const result=await dialog.showMessageBox(win,{type:'question',title:'Install Glass update?',message:'Close Glass and launch the verified installer?',detail:'A local backup has been created. Your notebooks are kept separately from the application.',buttons:['Cancel','Install update'],defaultId:0,cancelId:0});if(result.response!==1)return false;const error=await shell.openPath(file);if(error)throw Error('Could not open the verified installer. Install it with your system package manager: '+file);return true;});
 
 handle('getNote',id=>book().read(id));
 handle('save',note=>{if(!notebooks().read().notebooks.some(n=>n.id===(note.notebookId||'personal')))throw Error('Unknown notebook');const saved=book().save(note);index().update(saved);scheduleBackup();return true;});
@@ -138,7 +138,7 @@ handle('deleteNote',async id=>{
   const result=await dialog.showMessageBox(win,{
     type:'warning',title:'Delete note?',
     message:`Delete “${note.title || 'Untitled note'}”?`,
-    detail:'This local note will move to the Windows Recycle Bin.',
+    detail:process.platform==='win32'?'This local note will move to the Windows Recycle Bin.':'This local note will move to the system Trash.',
     buttons:['Cancel','Delete note'],defaultId:0,cancelId:0,noLink:true
   });
   if(result.response!==1)return false;
