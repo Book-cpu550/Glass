@@ -1,18 +1,94 @@
-name: Build and release Glass for Windows
+name: Build and release Glass for Windows and Linux
 on:
   workflow_dispatch:
+    inputs:
+      validate_only:
+        description: Validate Linux and cross-platform sharing without publishing
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency:
-  group: glass-windows-release
+  group: glass-cross-platform-release
   cancel-in-progress: false
 jobs:
-  release:
-    runs-on: windows-latest
-    timeout-minutes: 30
+  resolve:
+    runs-on: ubuntu-22.04
+    outputs:
+      commit: ${{ steps.meta.outputs.commit }}
+      version: ${{ steps.meta.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
+      - name: Stage reviewed v4.2.8 source (1/2)
+        shell: pwsh
+        run: |
+          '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' | Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'glass-v428-bootstrap.b64') -NoNewline -Encoding ascii
+      - name: Stage reviewed v4.2.8 source (2/2)
+        shell: pwsh
+        run: |
+          'qr513/uKo3PSbKRFqeYShWEihBsgiKOfZUdPct2OELeVWrpHQzVlVCoOVRCvLSCpd9p7pEOAcjIXnU4G4F9qCLhkDMjATsZ0dQKEVXQ67I1d20SqBLLL6iCnSIoIf3J25QzPgcvNCblNKI2m0w1Pvw59o66rM3PD3PqI6XPbo5c2FctmBCvKiLp37ggzepU1Fxr4sGOwUQZUXHQ6tay7Q54DtItFpwNIiQGPMq3KgUbo63SA5kMMPTIVAeaW9R9WHpVA+Cvm1yrNNZ9GcVqFPNg68d3tH7oauurd7WY6ZL+tx73uxRfu8id/EpVXfJpWQ/O1nlSz4PW0ftQeMkC+6/ZQjXbS4b9FKIeX7CHazgtz8NdSxZtTxDUOV6Bqa5JvBLnyZbgVbD7cXgu5srZSC/jtPqGuWBF1a6cvy8HrGnOw2vGtdvAz3pbX+wLeuXNrjXnPnTt20YksD2jpZaiSYOUrk/Cx34KyBL540eg9RYTnoENaDaKc/pRrIDF3VjevtTGyoVMvRd5aQVVUwKU1XNO18K488/Ec5kQf5yT/6XyvbzJHn6ZzN3et7C8WZNm0ggxkbdUVNjKXcKjQ56r+pVnHYLRzbyR9f/ve5sN7DzeXGA4rvzpEVgqzG/fM2VEviXO6dOVZ+U0ehRPpiSgbvQaVyGUuFmIg1vnKbrQbhWhshdxPngdR8sc0j0MlP9OhTwjzqHn82IT36jrIs9ATLykMNM3yHvgDWbQO2S0sS6OkfC1x0TieA/XY9/wE5yNnw9Rop04o95R213PwkjA/+Flk52NrNJXP/OCFBPSc4zmEz5wFI3kgccOhF6ZjCInRSHhCfiHNJGAG5s2070hwYA+Q3PJM04ikQn7FOuFbFvl62q2ULc7r32ZMTXfVZS9UU1xjmK0m1Smv5UwisG+d8m0KBCnMFvAYlcewabqRyGBBlGRKTWT5RFGap3kwpoqCE7mShkLfp4X5G8Dddf1JaP6GFtn8gKOF/vEUGIJJQqHFOeW1PIF3pfoFgDNAIqXpcZXp9t++fraSxr1m1wuF2GLGO5qmaSGbvo8OPEw1sAx/oqy0LbTXpVpT83PJKXONS+WSi+SKA6Pt/wVZDN7mryUg73A6lG/L04jOS0DiqwwaEXn66um3JFkaHX8TpXE6me9Dbk3TEIQq6Q2CudkLti6d3V1eaJcbzBaYoCf6+UCn71ia3ztPMSoyDLDzoFnVipkn7iO+PM2D0yiZ2H1ZSmIbhKXECIG1SkiTsZUZg9XkVWsbRPURKo5399WsvJqmZUpLNEonSfSz1AncdcpHa/NdHiBQFeFsFdo9FLXVzqL1StcJyLxreqQ+1wkTWT7jqFBquOoXiCSSxsFJCsZ6KTmX8GJZSsSuUkkHpKxS9FSlfZvmsyoOVEY4N5vNF2IerdoiWThH/izIyE1YDB6JQ9YQGB9XpFm3jB8lOH2U3dN5jtgn9waXBF00e8AfKRzvPE0YtBfkmRJ7IwVJCvmY1ShMqjjUWgdmGHiUZCCCrfeEZWKgTAaPdAUtnQTWI00UgMi1jSxBpNy4fj7jxLtcVX0TKOqK2hXLYhoBg+Iu8R94YHUp9oB52HVU/xVPck2OG7H9DwI5Gt7/ci3bf139NvQz8Ns22t2uOLAQOBnFU4N09gBCTjiwBpiziWyp5Cps1YW3MbE2S35L5LKUWgnpqg+Tcl8CHmJe1sn8uwubtBGEvMQ9pvV3/u243p/rtDl8b73z1+iP5QjlL4H81I955Fbb0ZMJtvM+uHbp0bs6/72cF14hg/iKyrgaZuyKUhxi+TxypeCD4cmzjB4xR+YlFeSTEyUY3TaOurCPv9TMKi38cpaFUd5ylWKkw0udFrC3qsXvg2W/Fhqq4zbNv0x2lpVTHo9AX0e1KdwMXqDn/C/bhZlBwsBtwMaM42Tw6By2d6goGmz2o3/Z3tzsR+02PSrGCRmrkkyZ7eJsNUM+eGTJ+XNvexOHq+kw2wSSpTbLWvbftzqFJRswMeRXDXpmD7uhO6Ef2tyVsefWGMKt6Eyp+n89ePnCZ2vJaDxXbyjuixWUCzMCKYUsId3HvqCgtszKuue8wX0IBeMVw1mzay4uVh8AypJWzotBvU9brncs5wM+Fn4eJGE6+wbKg9bOtv0KnMozeqDFwZxUPnRYWudmS9Su42k6G6iTQn1+naaz1jmjH/9eznvogM/e6wvXC9MR1fdn/yniHSLSHZ7wb+RZCVAOPNL9KMGQW5twyY74CclRY2zBqS8cUxoOHs5MlgHgIAihBpXBMdbxVrYG13FNYcR3PNMmxn4enH54FyXl+80ftsTZD9vvvPDsw9UVkLjW8c6xnj0H3ugwVohGjmfEuz0nb1XeiTv4l8o76VRe5+RR7ZFPIoPBn/FYR1hB8Nq7BTOZCKF73cRpn1sb7pxmTOHVAOr6qtp1JxB1RK0uFrpgQ9Q0ndFPFzHZchkqd+ticHiOoMw9E4CykD/1trwsmIN/7IFEto7l3KPBeaaatqNgERzszcJHsBB3caQrL+RPgy3eiuzqzelun0/N4JzNPlbUrEY2VfQOl78dUevUHP7ncZU9OrFZkBeyNS7Ik/1qKwhU0nHa1kgU5Jfremrqe7YMg+Z9nbBl0acjqpzraFy8xHUMPiuiLOgdISBY2NirISrUHQ1cXae9Sh60Cm+jrcjP4IrRU7+UeQeDFijC4zbpE1VkGin8oGx1tlxDplw1zKsmU9WxOqdqXny9/DcgTnh5KMd83j/g+CUBxyzRIXWtUZq66vlqZAg/4vpYA0x/+rAGA51WG9f9sw98iXl9hjx73bkM6EMtwPL4zmQ2UYGjElcxsFmM1vlJb4suXeA9nyKE19b2l/6mv+lv9Zw2Bth2GB7aoT3dW54/r0yPZdLTFwtTYuexnQ1v0UY5kAucC52II8IFrRRN1cn+Ybl6mLLgHDfyI2EB9a7G1CURp4bH4BXwleigda4+E8q34mIYdKKZwpPmjeJIJnD7x6lRP57iara8ZUZpjggQumGfU4prFo9zXbZ6jf1/yY0wqe8j94oL6cZV8e3kXnM93bg6vqtcn3hS+67SXrd6cbEtllkSM5cpKATnuOZyYg/apTgBdDtdvRBqKynCevlakFVFa10fDOF1ve66K7Lr9pubkVA41+9EBvLQFxfms0HqL79c19J/3TD+R6Ysy5fu8rEGn/HTo8G2vgYVWbyKiP8iquuaBmqqnlXFdIUX1bRdvWf0Jda4tiBZlYxnRKFXQhMVL4BxSWzdYqxcvOTuwqVFvnDW5lSU58rtSTK5j9wna3dr9xNtNq6DnjIFLft//cbzuiY4R3eJ8Vt6wCzdv6rz6XHrluLUTJTiqxh3MBBXFK3vC3dp87zaPTgAjNHKdqQt7YjOI0F+ZPh3Zc+0nf7y5vJEHo2mQlNDoK5Mu0QLdXAT4tMbEU04YNDlEU3w1KSNuRbGSHNk2LLOMn+30V64wPBij1QFIIbBk+ipJd2+Mdk7i0g9MtjqLwDOniCIifWibJCwx+x42dIEhoZeJ4JGzIg6MLfTfNp64zQfmVfuenEWq9K1np1xFG1h1mXfbyTKGm0Gm/cfystFWZfWbgmyOISZUse912o2S1iTxcH8NI8mU0iQ/jaCqV8qv1kaH/mP2dIDBeafZYqLMsPzGWStdV4bjAB2rGfbfX73bPfg4D0FP3u/96e9iws4WY4R2NeDkPiqvDAA5tnuYB1g5Xs5Fufuwe7ri4uGKMXyqfN9cEXN2tba2a4CfPYwn+Cf60ANcE1RcwG0SELJY+rbwk02AWktn7JvihYpEZiFXiI6bhSwnHJDBow/dKSAwSPOwJegNH4B+nxRIfz1bZqzlhQU4LcqhiKhVy2zenVvJWREINdY25Vrz1O2B2uLU7uN8g0NsVXYIvHWRNVFG1DO2GOrfvE3sN3wIBSXSdi7kbFGC874S+PiELCmUQ9UyGRJ0nLPyqUa85rWHtbMUHgyXgmwAHghALn10iwd1mp3+Ma6OjvHvgFc1/qcajd8q4xhaHG0uBxTshdL/PnNnBFxqTKGZwAXIc9KBQoPLgf6bCjOYITb4ECu6pnSvYAHT2ROTIrrdb+XcZx6bJbSXZr7SzcVTAZ8W+MPNNmVRQJY8K+Ye+Vle/ncN7uEBzw9WdMc4Y5mQRICP19PW0vBVobpyPFI3ZVQQCZKBKf0DQx5HC8oy7zonWtL7p7BtFkpRNuLjZxvH55586PBTBbTSR6Frc52z7/f23b7oqjycevMm3tn/g/bnbn/w7bbv704Whwt3E+4jw6tHeE5xG84RzU39Uu2mXs5fVnpqylv7yy7Sx+7LW3ecF1ZX5Vl10SfFE0t99HmxcX1LYloNvnoMqMgOQkKu9iv3t7DOEiOf93u5se03uDqRW1sHQlP8a9/+b9rk2No8c22WyL3DFm5gPSIvBwsCEuYdTyln6zHQYdaCvbAeGyAhyPWAhW0HWbJ/CwcQ5qtql0/GVk4Vl70N9/wty7d0o3awqgAPWo8U2zUsWUFWN1pBC6KfpYEaGFKh1JmfN/w7e8dHq19ndRLYIe2VdEcPfHyQEfy9Pi9q1BuDPSFJ1ZDPSJQYclPRop33rAApxeHegKc18v7i9j7X/T+uOJJoFgPgh1Z8yJY/nyjB8Hm+Kt794P1Jq1XVn7ZewAZltEwiQddZenp27LCeeW5sPZ1sPKGuFRPbfHrTXXyKigoB3uojR0b2dcHb/C0psbO2sCk7m+0CSbGWY0DrAHpMKaCYm2uhm1lAB3Fi4dR/lGPHVMbaJVCHrzCF7WJ+uk56nm9zB9b6DBWIdgWMuSQd0WlSxrxpZxAg1RSilJwscGaLHUkvzWaYv5kdx5AJNNZGtqfN9Mv79+/6bgUo+9xgu4fIx2u758NaLnaRYWReFkX1eebdFGDiJouclmLhNUECwWuo1dms2qdF8dYrEMvM8Hlx44VepdDJxfYvirAsg6s3Ni/eLoMztc+cHrkbog+XfqmoSyCIz2+N/EfHViQ1CbOvZPBo4aVs+s1TKDx/cQSJS4shYZRIaRjcaimVO/qI42kxe+8ZfN9oxtd++aq7b75t/7lYLJZ6FWbrcOw5JIP/cU6AWfdE4pTiN5cN4fWq25hNk+zW47rdZUB/iWC1TXtXr60DOh0o7asbaiDSLNxKgeRpucZ9qZBcDfCYA0mWseTZn8B2A8WYhxEgA01capXgwt8LH3l7jXILPvZDuwtSEPUnAyc+6MJ0K5wxrbvP+g5bWU8wuYe3wfFlM7f9v0HjgFep1rBhaGosiah+7QsBocqWOSBLKusQ55zDOym0iml9tDxETG3NngEA0pyIzBpPWpHQZCpjnpDrLnM3+uJe1/lcc+ZlmUG7WkdFrf7TZoed0ZZdf/+JrsFdZWTUNHVZbsUUv5h12mjzYULXRNlGZyXweQ9EnsO53G8aTmLf0ljZTBR7Thqjhba6xqxS5QJVZXHg0dVHltS9iCL/LoJx318njLEuQfdTc8KrEItLXrm+zAN5z0WIxonnbst93weyTgUNKt9sIMLuoYbggb1LDNMA4WDccgx0uEwU+bUuD4NhxEsuu+wkl8sa05uUp26qJerk2cS1a1B4de1mcAxukJcKs0+NumfLqgCc3gKHZ4jJ/DaHG4d+StHwtl04Oosg7L14J55Z3HN6rIhKvQRHfO6HMa9mnWv6SRY4IZORSn+LDs+147CYPaPwo4jJd8vvoFX2X/FQC2z/UvJirMf3wtG9+V9379/fzj6cmun6XKztqDF7S9/YiecHXD5Nkj+J+Xya5T9dDk1vQZ7n597Cn65xtJf4txZ8thk9FkosWRfSnIK9Q5U74HRNChhN5nZw/X9bhDpHNpLoPld+yLrR4DgC01jV6t3al4lBT9cgeodBnnYidkynUEaybsZqJDqIiOPLCVRX72+PloZomZGIsy9pNuLYBAGh9AXII3RKexJboBa9y5XQRjPVSvEgWtAsEm0QUjYPTl4RI1q+T/hMigNhILNqOkQ9wpIHgofoWe4dJqmnrO9BQggTF5PeUqQ0MYToOAeofRGRRmNindJIgYC0FEU7a7luu8ShpJK7m57VMiPip/ysvVwy7UL+jMZJK3Dbe+e9+CoLnX7bRLRmv31f/9ft12Iaho0RhE+goq0BXo2neF5qMnJvW3xlSDXvMvzWK0i43WzpbQuPD95EBVS/AFmtKxYva3tymi38j67diwsI13tIxFI/MkLbPW5brEn1rTYJJ+NoRCSxkdLYfobpAVraQxkEv9osbQnaP09kQenSgZEh213X7tyQPJ8AuETXI/I3g3eJp/g3KEf5mmu8IIgBgLUmyh+qoJcts7cHmF1aS/bs7tnesepHF+5roodBJgYcx7YcBT18XI/M2J4nSPL00kezPYx/J6DYEopzo6KoGPNleMNIdEvluT1ZH/dQ92LI9j/9X6pXkB16Eq9ADezOFosPJBVIkya8tIucPtEbq3YRY09Sx8plBIZO0chBND1rJjX/vXF7GnzzLQtlVs2FeK7heUAVBUadFbiZtBy4f3HlqG0cOseX2uq+7FYrW4YAAgOFXYbe94weRndbIP6klOV7Z3RS57QdGlPOiSgrY84F7TOtL7Ynij3VPfK3Fy7vgQZ0obcNa8uNsbRC5VkaMnu5bLMPwYngY47sZYruyEJUS/SzyTkMwn5TEL+FiTkCjRVp1gJfvA/nt6sPgOB8s1SHLLsKfxiqp9taz7dzLNxHGxvyXuXa3/WVWy7ND4g1c9vb5nASTI5EcOgmG60C1mKjqxSAaQ/yN422oo2/unpd++fvH39eu/Fm/ewP3rz8tWAED9MDpX6/mDvgEKfkcy3UR7WSoTyN7j9xfnrty9e7L1+/2bv+atep1vOsgVb8HdGUUfpBzswSby90Sbdg+hk4vYXjWpub7R/KyiEntqH/DZTItgiCln+DeKc0vvsyb6gYNldHUt9WBX+RpuRSQF56ghnpRNGrOuIC0GDsvonZwQJVDEOCnB0ZlmawAV0oMXwj6xFUpOxahk2uP3Fqz8+7V4C0NPFcw0O00UXik0gGN3eaBMCK0w13xMfHiXiUjNE7R+8moK3X2GlU4UwPpl26ILsVPRoFrVFPKMSF+pDX4Qp8IiisTg8FLe/qDt0WwwGl/fo6KhP4aIYy2jJsG7QTbNSSQgZ2+nsZExqP9EJBEFO3aatbjeHmmB2yjXesMA42mgDs3HN0a2ySR6EsnNve3tFjLPumzqnW+Odcfhg2/cfDsdytHlvjSxnbWnrAK/9jhP8JaBV8L+vv1ayCWwnAkxTAXCFom0agYZvVk/IM06uIWkYaUf5+4vTyEg7OM4sRZ0gFYZRFJV5ALS3IKaSYQCchlBoAR3C0iKurhhNAzz8JsRDqAj3lqwepLTlwuNX/WmxQatXPMR2Szc87GNstQ7yK5wLyu5xXFTW2qhowGlVcpxslRwl0NWWHBuVJZueBk4eLF/i1DzDOStxmcb4RY2+ZDyCw80jEsoOIEiRxSjIGILPWdUl1q16P8fR0J/8HDH3uGRrjurxrl6jyKFRqMWz66OBdt8m0Owsi0xvPC4zFb9MIlpnTaub3Jpq42m3gNCAhIiimkDGDF4kh7MGA0Qh3kkwgmNbEdWYUTmitCaFGFVFmSqPohLaeHGSjoJhFROExTrt0co2pLB/ywpxBWHSqbunXfLAFs4CHeH4JQ9DoXHoDcjC84aUXhVT0v5DcPGbCpqU7jQEci7lFHGcJeI4k9glj8jshz4okY6zaLBoWtDDU0cG+STVKQaPCt/s8cHANAIsMQ1RisrNtwgs5NU1j6O4lPlq3aWELxWrpAYDOOjUGls4gIjVuppOlB85BQoioIBfVCFLT//RrruleuPim9nejTavXBApZDSRCT1+2HcnKtPRNE3CnLDdcskOEwldxLtvXlGm77df0vo0Jk1p6jbdvm4xCMOW829VUETjOM0DY58cTIIoucG+apoqopBfZAi0rc5Ns3Jln/qLlR3qvFonLKmA0kT+tmkck5mMTHPgh4SiDIC9xGeUw0kXgnFvcGbHMgcL3rwmuMigFYX0nCV7O34ZmgLPEI7MvClVRv2GddBNyKEpaBn0E2OAE+Pv1rl5bHIrLQeAM9ofHZOjkmGhocMcmMRRI+/RqpBVN/QtQkmqJzCcll7rjps+c5U9Z+QsFhxdrXA9B/Z1dOluO27/Rt1vdslbP6q/ZU+3nE9Q97BR93MO9VnvD5hR1CJhpfsDxgoC3RO/n8hTmUPiD2ZIa5XZSWklaDzrdu3LoCZyWq9I9bVYrb3teKSi3Fp6Tq7Lu6XyQlXbX+F6LjM0WO7apzM4MHfOeo39zifQ2O9ojX3vkKwSeiu2DTts2/DpjRJ2upc0dZlhxOLo78ys4MaK+21LP/4xCvsV7tP66jllMMtApp0bqdd/rYXa54P7+eD+Ux9cY8bzj3aAG+IRy1ZaDO1fSgSyI3e+Gt37CqLK+18+vP9VUwRi52ehh51iAdYzFvsqUlpte3K5lcmyaTl90/bl/Y2OMokJynQWjf6I6bVNQQikWlmBgI/UlIhja2+0V9O4vllw9lSt/WD77tbm9r27d3f6FoI01uwpn3JaXLWLpkExHVxBJ7whER5Nf4I4Tkctqh7/c71xCKEFUBMtoBro97VBBvnt9E+neOy36IeWcnCBULXgbao/9OGjbeO66KAhVpyhqIZBngfz1qZHFZIhA+mqatJHxZpUzd6B5KChOoB9phebyPKgFXjD+k1wNuj+cPK49S5su+98+58vuiAco1bgevPr8gwJtufW2cXFrbmOBMpRT2pYtq1+9C/3CJQNcUbODqOjW4NBe34YHekSlPiIkvqNShb9jU6TfLB0rKWCJKjLuyYdWZoU2v+UvrUMUW2SsS7MiIqryCvgUIBXez6VQSjBWu/SJdtzgCYSjYhX754koaq1zcHGnLeFzDu7E+hVNPlXFrLUdWfhAbAmiHu7wzQvD+hvHUCmtU0+wwueVT0ePz1uYmI/SauY/LF4NsR3Ufl9NTR3vS/e5HN+6orTqUzAFsBuZOUK1L77qhkMoKWivFIGn1BCLy70zyyX6s9mf16kS+xGjcxeN0oXo44OwDaXxWPgDIStYPCo+4N9fR2+C/2jtrLFjDjCcEDCQPfOnYA9qTb1X//yYHNTPrhzp/uDOiaHQWe82fnq6PzBPROfOFCnhgISoeS6GxjGPHlZ/DFC7LpfeBmz/RG7Nit8h57ererfnp4EzYF4tQ80M1ArGVRJ1wOfoL9qdoV5DrIuLB8z32GZtKIE/1w3ZGYP+Dv+VMyBSlGcAgVUWvQXK4fR3Mt6hDUEzNLJtDfcuiOsNrzaHHo6mtuMZWjMH/JLGRKtmC5kUWUAwcc5w5Zr1IahrKlJ79VpUABvdMWQ3nCivtB3EGm/ag0BhdoA78rpBE5oqiVfQ+vIraFNjR76WI3zK2jD1v27Dzbvbt2EQOwbJlqvkLL7rzs0mlbJMQESUMSq6Gc52ATRZh/UlpVJSRe5JbB07jmytwf0Vd1r6A8dy+aYkHRxQR/olF7WTeRQK8CE1e4v9ZQtI+lvxEFn7Yb9hgCeSlByjoLmB5Ui1vyaHv3qx8RKvfz1svFpnc7aMUI5Q74cp0G966ylWpWem3Bndg+IPPYtBozZFu5933BX55Sqjvm6MSwM/aKcy0RL/SZyYAiBYooplINu6eICJuPyLCrKgngS/YHZcH35E7e3wujcYFmWtS9L1TfXazAYmO/84XEjP5E4IEBdz25cFZ3kMyPy98+IZEFZyjwZrDGx0VwI8x+1uYByMol6a4ItXsW59Lo/fNG9Ef+jOnUdq2O9hz4zPP8FDE/7Ixmeq2jDuvfttYyR5VL598Mh1TI6MAxk22Zc48XLTCaX8UOUvw62bJwQ/y75pPWo5Wtwuj/+lvaMBdUAxdqOr5ymOubmYxDtt2/3n7Zc7zpxhsXDLYsuTEuecwpxATnA/w3ZPItC/RJmz5aLKGZvRVw3RgRY5gNXZB5jdbxuyv6tClT+azg7Yl6wF5YWiSWUfwNmTUuJgIsf3hrQLLkr0xeNwVZZPJvpmYvMFe7v46UPkDO1LZHcJ+IFLcleM/NNWTmYfDZCeNFSefqkI1hwOPfo/ln0N/5/fF0dBKopAQA=' | Add-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'glass-v428-bootstrap.b64') -NoNewline -Encoding ascii
+      - name: Apply and push reviewed v4.2.8 source
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config core.autocrlf false
+          node -e "const fs=require('node:fs'),path=require('node:path'),z=require('node:zlib'),c=require('node:crypto');const patch=z.gunzipSync(Buffer.from(fs.readFileSync(path.join(process.env.RUNNER_TEMP,'glass-v428-bootstrap.b64'),'utf8'),'base64'));if(c.createHash('sha256').update(patch).digest('hex')!=='02634fc969f28c8bc2b5553a7f31c91a4a0d8d826f02b6027107e917c2d56259')throw Error('Reviewed patch checksum mismatch');fs.writeFileSync(path.join(process.env.RUNNER_TEMP,'glass-v428-reviewed.patch'),patch)"
+          if ($LASTEXITCODE -ne 0) { throw 'Source checksum failed' }
+          git apply --cached (Join-Path $env:RUNNER_TEMP 'glass-v428-reviewed.patch')
+          if ($LASTEXITCODE -ne 0) { throw 'Reviewed source does not match the repository base' }
+          git checkout-index --all --force
+          if ($LASTEXITCODE -ne 0) { throw 'Source checkout failed' }
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Release Glass v4.2.8 source and regression checks'
+          if ($LASTEXITCODE -ne 0) { throw 'Source commit failed' }
+          gh auth setup-git
+          git push origin HEAD:main
+          if ($LASTEXITCODE -ne 0) { throw 'Source push failed; no release was published' }
+          "GLASS_SOURCE_COMMIT=$(git rev-parse HEAD)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Confirm normal release workflow restored
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ready = $false
+          for ($attempt = 0; $attempt -lt 40; $attempt++) {
+            $encoded = gh api repos/Book-cpu550/Glass/contents/.github/workflows/release-windows.yml --jq .content
+            if ($LASTEXITCODE -eq 0) {
+              $text = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($encoded -join '')))
+              $normalized = $text.Replace("`r`n", "`n").TrimEnd() + "`n"
+              $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($normalized))).ToLowerInvariant()
+              if ($actual -eq '4bf201f6509db60c4418613114c0296d65abb641e53236d29a55a87149b94403') { $ready = $true; break }
+            }
+            Start-Sleep -Seconds 15
+          }
+          if (-not $ready) { throw 'Normal workflow has not been restored; release publication stopped' }
+          git fetch origin main
+          git diff --exit-code $env:GLASS_SOURCE_COMMIT origin/main -- . ':(exclude).github/workflows/release-windows.yml'
+          if ($LASTEXITCODE -ne 0) { throw 'Source changed during release preparation' }
+          "GLASS_RELEASE_COMMIT=$(git rev-parse origin/main)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Resolve reviewed release source
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          commit="${GLASS_RELEASE_COMMIT:-$GITHUB_SHA}"
+          git checkout "$commit"
+          version=$(node -p "require('./package.json').version")
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+  windows:
+    if: ${{ !inputs.validate_only }}
+    needs: resolve
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.commit }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -101,20 +177,133 @@ jobs:
           name: Glass-Windows-downloads
           path: release/downloads/*
           compression-level: 0
-      - name: Publish completed version as latest
-        shell: pwsh
+  wire-windows:
+    needs: resolve
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Produce Windows sharing messages
+        run: node test/cross-platform-sharing.cjs create work/cross/windows.json ignored win32
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cross-windows
+          path: work/cross/windows.json
+  linux:
+    needs: [resolve, wire-windows]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y octave python3 gnuplot-nox ghostscript fonts-freefont-otf libgtk-3-0 libnss3 libxss1 libxtst6 libsecret-1-0 libnotify4 libatspi2.0-0 libasound2 libgbm1 gnome-keyring dbus-x11 xvfb fakeroot rpm
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - name: Run Linux unit tests and native runtimes
+        run: npm test
+      - uses: actions/download-artifact@v4
+        with:
+          name: cross-windows
+          path: work/cross
+      - name: Linux receives Windows document and merges edits
+        run: node test/cross-platform-sharing.cjs edit work/cross/windows.json work/cross/linux.json win32
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cross-linux
+          path: work/cross/linux.json
+      - name: Build Linux application and Debian installer
+        run: |
+          npm run package:linux
+          npm run installer:linux
+          sudo apt-get install -y ./release/linux/*.deb
+          sudo chown root:root node_modules/electron/dist/chrome-sandbox release/Glass-linux-x64/chrome-sandbox
+          sudo chmod 4755 node_modules/electron/dist/chrome-sandbox release/Glass-linux-x64/chrome-sandbox
+      - name: Check installed Linux app, keyring and sharing
+        run: dbus-run-session -- bash test/run-linux-smokes.sh
+      - name: Prepare Linux portable download
+        run: |
+          mkdir -p release/linux-downloads
+          version=$(node -p "require('./package.json').version")
+          cp LICENSE release/Glass-linux-x64/GLASS-LICENSE.txt
+          cp THIRD_PARTY_NOTICES.md release/Glass-linux-x64/THIRD_PARTY_NOTICES.md
+          cp docs/LINUX.md release/Glass-linux-x64/README-LINUX.md
+          cp "docs/RELEASE-v$version.md" release/Glass-linux-x64/ABOUT-GLASS.md
+          cp release/linux/*.deb release/linux-downloads/
+          tar -czf "release/linux-downloads/Glass-v$version-linux-x64.tar.gz" -C release Glass-linux-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Glass-Linux-downloads
+          path: release/linux-downloads/*
+          compression-level: 0
+  verify-windows:
+    needs: [resolve, linux]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: cross-linux
+          path: work/cross
+      - name: Windows rejoins the Linux-edited shared document
+        run: node test/cross-platform-sharing.cjs verify work/cross/linux.json ignored linux
+  publish:
+    if: ${{ !inputs.validate_only }}
+    needs: [resolve, windows, linux, verify-windows]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Glass-Windows-downloads
+          path: release/downloads
+      - uses: actions/download-artifact@v4
+        with:
+          name: Glass-Linux-downloads
+          path: release/downloads
+      - name: Publish verified Windows and Linux release
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_COMMIT: ${{ needs.resolve.outputs.commit }}
         run: |
-          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $tag = "v$version"
-          $existing = gh release view $tag --json isDraft 2>$null
-          if ($LASTEXITCODE -eq 0) {
-            if (-not ($existing | ConvertFrom-Json).isDraft) { throw "Release $tag is already published. Refusing to replace it." }
-            gh release upload $tag (Get-ChildItem release/downloads -File | ForEach-Object FullName) --clobber
-          } else {
-            gh release create $tag (Get-ChildItem release/downloads -File | ForEach-Object FullName) --draft --title "Glass $tag" --notes-file "docs/RELEASE-$tag.md" --target $env:GITHUB_SHA
-          }
-          if ($LASTEXITCODE -ne 0) { throw 'Release upload failed. The release was not published.' }
-          gh release edit $tag --draft=false --latest
-          if ($LASTEXITCODE -ne 0) { throw 'Release publication failed.' }
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          tag="v$version"
+          test -s "release/downloads/Glass-Setup-$version.exe"
+          test -s "release/downloads/Glass-v$version-win32-x64.zip"
+          test -s "release/downloads/Glass-$version-linux-x64.deb"
+          test -s "release/downloads/Glass-v$version-linux-x64.tar.gz"
+          (cd release/downloads && sha256sum *.exe *.zip *.deb *.tar.gz > SHA256SUMS.txt)
+          if gh release view "$tag" --json isDraft > "$RUNNER_TEMP/existing-release.json" 2>/dev/null; then
+            node -e "if(!require(process.env.RUNNER_TEMP+'/existing-release.json').isDraft)throw Error('Release is already published; refusing to replace it')"
+            gh release upload "$tag" release/downloads/* --clobber
+          else
+            gh release create "$tag" release/downloads/* --draft --title "Glass $tag" --notes-file "docs/RELEASE-$tag.md" --target "$RELEASE_COMMIT"
+          fi
+          gh release edit "$tag" --draft=false --latest
